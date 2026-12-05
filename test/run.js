@@ -44,8 +44,13 @@ function check(name, ok, extra) {
   const homeBtns = await page.$$('#homeGrid .home-btn');
   check('home grid built with person button', homeBtns.length >= 2, 'count=' + homeBtns.length);
 
-  // Click person -> opening screen or lock screen
+  // Click person -> login modal appears; enter the View Key -> opening screen
   await homeBtns[0].click();
+  await page.waitForTimeout(400);
+  const loginShown = await page.evaluate(() => document.getElementById('personLoginModal').classList.contains('active'));
+  check('person login modal shown after person click', loginShown);
+  await page.fill('#personPwInput', 'ASHAVIEW');
+  await page.click('#personPwConfirm');
   await page.waitForTimeout(800);
   const openingVisible = await page.evaluate(() => document.getElementById('openingScreen').classList.contains('active'));
   check('opening screen shown after person click', openingVisible);

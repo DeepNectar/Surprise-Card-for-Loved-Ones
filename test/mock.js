@@ -1,6 +1,6 @@
 // Mock Supabase REST + serve fake Drive images so the app runs offline in tests.
 const PEOPLE = [
-  { id: 1, slug: 'asha', display_name: 'Asha', birthday: '2000-01-01', enabled: true },
+  { id: 1, slug: 'asha', display_name: 'Asha', birthday: '2000-01-01', enabled: true, password: 'ASHAVIEW' },
 ];
 let SETTINGS = [
   { key: 'shared__adminPassword', value: 'Deepnectar@@1617@@', person_id: null },
