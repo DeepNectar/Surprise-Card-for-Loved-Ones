@@ -83,11 +83,27 @@ function txt(el,v){if(el)el.textContent=v||''}
    FIX: every overlay element gets bumped above the panel when opened; the one
    opened last is marked `.is-topmost`. Toasts sit above everything. */
 const OVERLAY_SEL='.panel-modal,.info-modal,.pw-modal,.slideshow-overlay,.pop-layer';
-let _zSeq=0;
+/* 🪄 POPUP STACKING (v2.9.1): popups must ALWAYS appear OVER the card / panel,
+   never behind it. The old base of 100000 was *below* the pw-modal's CSS
+   z-index (100050), so an alert opened while a password modal was up could be
+   hidden behind it. The base is now near the top of the z-range and every
+   newly-opened overlay gets a strictly higher value than any visible one. */
+const Z_BASE=2000000000, Z_STEP=1000, Z_MAX=2147000000;
 function bumpOverlayZ(el){
   if(!el)return el;
-  document.querySelectorAll(OVERLAY_SEL).forEach(o=>o.classList.remove('is-topmost'));
-  el.style.zIndex=String(100000+(++_zSeq));
+  // Move to the end of <body> so no later sibling/stacking context can cover it.
+  try{ if(el.parentNode!==document.body)document.body.appendChild(el); }catch(e){}
+  let max=Z_BASE;
+  document.querySelectorAll(OVERLAY_SEL).forEach(o=>{
+    o.classList.remove('is-topmost');
+    if(o===el)return;
+    // Only consider overlays that are actually on screen.
+    if(!o.classList.contains('active')&&getComputedStyle(o).display==='none'&&getComputedStyle(o).visibility!=='visible')return;
+    const z=parseInt(o.style.zIndex||'0',10)||0;
+    if(z>max)max=z;
+  });
+  const next=Math.min(max+Z_STEP,Z_MAX);
+  el.style.zIndex=String(next);
   el.classList.add('is-topmost');
   return el;
 }
@@ -1508,6 +1524,7 @@ function openGift(g){
   h+='<div id="giftSlideWrap"></div>';
   if(g.message)h+='<p style="font-size:1rem;line-height:1.6;color:var(--c-text);font-style:italic;">'+g.message.replace(/</g,'&lt;')+'</p>';
   h+='</div>';m.innerHTML=h;document.body.appendChild(m);
+  show(m); // 🪄 bump above the card & any open panel (never render behind them)
   const ids=splitDriveIds(g.photo_drive_id);
   let mini=null;
   if(ids.length){
@@ -1636,6 +1653,7 @@ function openVideoMessageModal(list){
   </div>`;
   document.body.appendChild(m);
   VM_CURRENT=m;
+  show(m); // 🪄 video popup must open OVER the card / panel, never behind it
   const statusEl=m.querySelector('.vm-status');
   const fallbackEl=m.querySelector('.vm-fallback');
   function bindVid(idx){
