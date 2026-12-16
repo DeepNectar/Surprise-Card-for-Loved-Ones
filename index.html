@@ -99,6 +99,21 @@
 </div>
 <button class="open-early-btn" id="openEarlyBtn"><span>🔓</span><span id="openEarlyTextEl">Open Early</span></button>
 <div class="lock-hearts">❤️ 💕 🌹 ✨ 💖</div>
+<button class="open-early-btn lock-edit-btn" id="lockEditBtn"><span>✏️</span><span>Edit Card Anyway</span></button>
+</div>
+</div>
+<!-- 🔒 Edit-Key override: shown on the lock screen so the requester can enter edit mode even while the card is locked -->
+<div class="pw-modal" id="lockEditModal">
+<div class="pw-content">
+<div class="pw-icon">✏️</div>
+<div class="pw-title">Enter your Edit Key</div>
+<div class="pw-sub">The surprise is still locked for viewers. Enter your ✏️ Edit Key to open the card in EDIT mode anyway — the recipient will keep seeing the lock screen until the unlock date.</div>
+<input type="password" class="pw-input" id="lockEditPwInput" placeholder="Edit Key">
+<div class="pw-error" id="lockEditPwError">❌ That is not the Edit Key for this card.</div>
+<div class="pw-buttons">
+  <button class="pw-btn cancel" id="lockEditCancel">Cancel</button>
+  <button class="pw-btn confirm" id="lockEditConfirm">Open Edit Mode</button>
+</div>
 </div>
 </div>
 

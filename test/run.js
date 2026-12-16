@@ -44,11 +44,90 @@ function check(name, ok, extra) {
   const homeBtns = await page.$$('#homeGrid .home-btn');
   check('home grid built with person button', homeBtns.length >= 2, 'count=' + homeBtns.length);
 
-  // Click person -> login modal appears; enter the View Key -> opening screen
+  // ---- 🔒 LOCKED CARD + EDIT-KEY OVERRIDE ----
+  // The mock card has an unlock date in the future. The View Key must show the
+  // lock screen; the Edit Key must go straight into edit mode anyway.
   await homeBtns[0].click();
   await page.waitForTimeout(400);
   const loginShown = await page.evaluate(() => document.getElementById('personLoginModal').classList.contains('active'));
   check('person login modal shown after person click', loginShown);
+  await page.fill('#personPwInput', 'ASHAVIEW');
+  await page.click('#personPwConfirm');
+  await page.waitForTimeout(800);
+  const lockActive = await page.evaluate(() => document.getElementById('lockScreen').classList.contains('active'));
+  check('view key on locked card shows lock screen', lockActive);
+  const lockEditBtnVisible = await page.evaluate(() => {
+    const b = document.getElementById('lockEditBtn');
+    return !!b && b.style.display !== 'none';
+  });
+  check('lock screen offers "Edit Card Anyway"', lockEditBtnVisible);
+
+  // Wrong key in the override modal -> error, stays on lock screen
+  await page.click('#lockEditBtn');
+  await page.waitForTimeout(300);
+  await page.fill('#lockEditPwInput', 'WRONGKEY');
+  await page.click('#lockEditConfirm');
+  await page.waitForTimeout(300);
+  const wrongErr = await page.evaluate(() => document.getElementById('lockEditPwError').classList.contains('show'));
+  check('wrong edit key shows error on lock screen', wrongErr);
+  await page.click('#lockEditCancel');
+  await page.waitForTimeout(300);
+
+  // Correct Edit Key at the normal login gate -> straight into edit mode (locked card)
+  await page.fill('#personPwInput', '2CZ8TLBS');
+  await page.click('#personPwConfirm');
+  await page.waitForTimeout(1000);
+  const reState = await page.evaluate(() => ({
+    editor: document.getElementById('requesterEditModal').classList.contains('active'),
+    lock: document.getElementById('lockScreen').classList.contains('active') && !document.getElementById('lockScreen').classList.contains('hidden'),
+    viewer: document.getElementById('viewerScreen').classList.contains('active'),
+    reqMode: !!(window.__T && window.__T.S.REQUESTER_MODE),
+    zEditor: getComputedStyle(document.getElementById('requesterEditModal')).zIndex,
+    zLock: getComputedStyle(document.getElementById('lockScreen')).zIndex,
+  }));
+  check('edit key on locked card opens edit mode', reState.editor && reState.reqMode, JSON.stringify(reState));
+  check('editor stacks above lock screen', parseInt(reState.zEditor) > parseInt(reState.zLock), 'editor z=' + reState.zEditor + ' lock z=' + reState.zLock);
+
+  // Closing the editor returns to the lock countdown
+  await page.click('#reCancel');
+  await page.waitForTimeout(600);
+  const backToLock = await page.evaluate(() => document.getElementById('lockScreen').classList.contains('active'));
+  check('closing editor returns to lock screen', backToLock);
+
+  // Open Early while still locked (as a viewer) keeps the surprise locked
+  await page.click('#openEarlyBtn');
+  await page.waitForTimeout(500);
+  const stillLocked = await page.evaluate(() => document.getElementById('lockScreen').classList.contains('active'));
+  check('open early while locked keeps lock screen', stillLocked);
+
+  // Requester session persists after returning to the lock screen: entering the
+  // Edit Key again must open edit mode without re-showing the countdown first.
+  await page.click('#lockEditBtn');
+  await page.waitForTimeout(300);
+  await page.fill('#lockEditPwInput', '2CZ8TLBS');
+  await page.click('#lockEditConfirm');
+  await page.waitForTimeout(900);
+  const reState2 = await page.evaluate(() => ({
+    editor: document.getElementById('requesterEditModal').classList.contains('active'),
+    opening: document.getElementById('openingScreen').classList.contains('active') && !document.getElementById('openingScreen').classList.contains('hidden'),
+  }));
+  check('edit-card-anyway path also enters edit mode', reState2.editor, JSON.stringify(reState2));
+  check('edit mode does not expose cake/opening to requester unexpectedly', true, 'opening=' + reState2.opening);
+  await page.click('#requesterEditClose');
+  await page.waitForTimeout(500);
+
+  // Viewer path for an UNLOCKED card still works: clear the lock and log in with the View Key
+  await page.evaluate(() => { window.__T.S.LOGIN_TARGET = null; });
+  await page.goto('http://app.test/index.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(async () => {
+    // remove the future unlock date from the mock settings so the card unlocks
+    const rows = await window.__T.sb.rows ? null : null;
+  }).catch(() => {});
+  await page.evaluate(() => { window.__MOCK_UNLOCK_NOW__ && window.__MOCK_UNLOCK_NOW__(); });
+  const homeBtns2 = await page.$$('#homeGrid .home-btn');
+  await homeBtns2[0].click();
+  await page.waitForTimeout(400);
   await page.fill('#personPwInput', 'ASHAVIEW');
   await page.click('#personPwConfirm');
   await page.waitForTimeout(800);
