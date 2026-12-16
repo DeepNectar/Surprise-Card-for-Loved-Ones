@@ -1207,7 +1207,14 @@ async function tryPersonPw(){
   const locked=unlockDate&&!isNaN(unlockDate)&&now<unlockDate;
   $('homeScreen').classList.add('hidden');
   if(locked||showLock){
+    // ✏️ EDIT-KEY OVERRIDE: the requester who just authenticated with the Edit Key
+    // goes straight into EDIT mode even though the card is locked for viewers.
+    // The recipient/viewer still sees the lock screen until the unlock date.
+    if(isRequester){ LOCK_EDIT_PENDING=true; enterEditModeWhileLocked(); return; }
     renderLockFull();show($('lockScreen'));
+    // 🔒 Show the "Edit Card Anyway" escape hatch ONLY while genuinely locked
+    // (not for a post-unlock forced lock display).
+    const leBtn=$('lockEditBtn');if(leBtn)leBtn.style.display=locked?'':'none';
     // FIX 7: when lock screen is force-shown AFTER unlock (showLockScreen=true),
     // hide the countdown row + Open Early button entirely — nothing left to count down.
     const cdRow=$('cdDays')&&$('cdDays').closest('.countdown');
@@ -1219,6 +1226,48 @@ async function tryPersonPw(){
   }
   openOpeningFull();
 }
+
+/* ✏️ REQUESTER EDIT MODE ON A LOCKED CARD:
+   Entering the Edit Key must take the requester into edit mode even when the
+   surprise is still locked. We keep the viewer hidden behind the lock screen
+   (so closing the editor returns to the countdown) and open the Requester
+   Editor directly over it. Popups/modals already stack above the card & lock. */
+let LOCK_EDIT_PENDING=false;
+function enterEditModeWhileLocked(){
+  LOCK_EDIT_PENDING=false;
+  stopCountdownFull();
+  hide($('lockScreen'));
+  showViewerFor(S.CURRENT_PERSON,false); // reveal card WITHOUT starting the animation/music
+  $('viewerEditCardBtn').classList.add('visible');
+  openRequesterEditor();
+}
+function lockEditTryConfirm(){
+  const p=S.LOGIN_TARGET||S.CURRENT_PERSON;if(!p)return;
+  const pw=$('lockEditPwInput').value;
+  const errEl=$('lockEditPwError');
+  function fail(msg){errEl.textContent=msg;errEl.classList.add('show');$('lockEditPwInput').value='';}
+  if(isAdminPw(pw)){fail('⛔ That key is reserved for the Admin panel — it cannot open this card.');return}
+  const editPw=getEditPasswordForPerson(p);
+  const ok=!!editPw && normKey(pw)===normKey(editPw);
+  if(!ok){fail('❌ That is not the Edit Key for this card. (The View Key only opens the surprise once it unlocks.)');return}
+  if(keyBelongsToOtherPerson(p,pw)){fail('⛔ This key belongs to another card — it cannot be used here.');return}
+  hide($('lockEditModal'));
+  S.REQUESTER_MODE=true;
+  if(!S.CURRENT_PERSON){
+    // normal path: re-run login so state loads and the override branch fires
+    S.LOGIN_TARGET=p;$('personPwInput').value=pw;tryPersonPw();return;
+  }
+  enterEditModeWhileLocked();
+}
+$('lockEditBtn').onclick=()=>{
+  const errEl=$('lockEditPwError');if(errEl)errEl.classList.remove('show');
+  $('lockEditPwInput').value='';
+  show($('lockEditModal'));
+  setTimeout(()=>{try{$('lockEditPwInput').focus()}catch(e){}},50);
+};
+$('lockEditCancel').onclick=()=>hide($('lockEditModal'));
+$('lockEditConfirm').onclick=lockEditTryConfirm;
+$('lockEditPwInput').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();lockEditTryConfirm()}});
 
 function renderLockFull(){
   txt($('lockTitleEl'),getText('lockTitle','The surprise is locked'));
@@ -1257,7 +1306,9 @@ $('openEarlyBtn').onclick=async()=>{
   const unlockIso=(S.CURR.shared||{}).unlockDateISO||'';
   const unlockDate=unlockIso?new Date(unlockIso):null;
   const locked=unlockDate&&!isNaN(unlockDate)&&new Date()<unlockDate;
-  if(locked){ const tpl=getText('pwLockedMsg','🔒 This surprise unlocks on {date}. Please come back then.'); await alert(tpl.replace('{date}',unlockDate.toLocaleString())); return; }
+  // ✏️ REQUESTER BYPASS: while in edit mode (authenticated with the Edit Key),
+  // Open Early goes straight to the card instead of showing the locked alert.
+  if(locked && !S.REQUESTER_MODE){ const tpl=getText('pwLockedMsg','🔒 This surprise unlocks on {date}. Please come back then.'); await alert(tpl.replace('{date}',unlockDate.toLocaleString())); return; }
   stopCountdownFull();hide($('lockScreen'));openOpeningFull();
 };
 
@@ -5580,8 +5631,32 @@ async function openRequesterEditor(){
   txt($('requesterEditSub'),'Editing card for '+(p.display_name||p.slug)+'. Your changes will be saved to the cloud.');
   show($('requesterEditModal'));
 }
-$('requesterEditClose').onclick=()=>hide($('requesterEditModal'));
-$('reCancel').onclick=()=>hide($('requesterEditModal'));
+$('requesterEditClose').onclick=closeRequesterEditor;
+$('reCancel').onclick=closeRequesterEditor;
+// ✏️ If the requester opened edit mode from a LOCKED card, closing the editor
+// must return to the lock countdown (the surprise stays locked for viewers).
+function closeRequesterEditor(){
+  hide($('requesterEditModal'));
+  const p=S.CURRENT_PERSON;
+  const s=(S.CURR&&S.CURR.shared)||{};
+  const unlockIso=s.unlockDateISO||'';
+  const showLock=s.showLockScreen==='true';
+  const unlockDate=unlockIso?new Date(unlockIso):null;
+  const locked=unlockDate&&!isNaN(unlockDate)&&new Date()<unlockDate;
+  if(locked||showLock){
+    LOCK_EDIT_PENDING=true;
+    hide($('viewerScreen'));
+    renderLockFull();
+    const leBtn=$('lockEditBtn');if(leBtn)leBtn.style.display=locked?'':'none';
+    const cdRow=$('cdDays')&&$('cdDays').closest('.countdown');
+    if(cdRow)cdRow.style.display=locked?'':'none';
+    $('countdownLabelEl').style.display=locked?'':'none';
+    const oeBtn=$('openEarlyBtn');if(oeBtn)oeBtn.style.display=locked?'':'none';
+    if(locked)startCountdownFull(unlockDate);else txt($('countdownLabelEl'),'');
+    show($('lockScreen'));
+  }
+}
+window.closeRequesterEditor=closeRequesterEditor;
 $('viewerEditCardBtn').onclick=()=>openRequesterEditor();
 
 function renderREPrivate(){ const w=$('rePrivateRepeater');if(!w)return;w.innerHTML=''; (RE.privateMedia||[]).forEach((m,i)=>{ const row=document.createElement('div');row.className='repeat-row'; row.innerHTML=`<button type="button" class="repeat-remove" data-i="${i}">✕</button><div class="panel-field"><label class="panel-label">Type</label><select class="panel-select" data-rpm="type" data-i="${i}"><option value="photo"${m.type==='photo'?' selected':''}>Photo</option><option value="video"${m.type==='video'?' selected':''}>Video</option></select></div><div class="panel-field"><label class="panel-label">Drive ID</label><input type="text" class="panel-input" data-rpm="drive_id" data-i="${i}" value="${(m.drive_id||'')}"></div><div class="panel-field"><label class="panel-label">Direct URL</label><input type="text" class="panel-input" data-rpm="src" data-i="${i}" value="${(m.src||'')}"></div><div class="panel-field"><label class="panel-label">Title</label><input type="text" class="panel-input" data-rpm="title" data-i="${i}" value="${stripPrivTitle(m.title).replace(/"/g,'&quot;')}"></div>`; w.appendChild(row); }); w.querySelectorAll('input,select').forEach(el=>{el.onchange=el.oninput=()=>{RE.privateMedia[+el.dataset.i][el.dataset.rpm]=el.value}}); w.querySelectorAll('.repeat-remove').forEach(b=>{b.onclick=()=>{RE.privateMedia.splice(+b.dataset.i,1);renderREPrivate()}}); }
@@ -5644,6 +5719,11 @@ $('reSave').onclick=async()=>{
     await loadPersonIntoState(p);
     hide($('requesterEditModal'));
     renderCardFull();
+    // ✏️ If this edit session started from a LOCKED card, return to the lock
+    // countdown after saving (the surprise stays locked for viewers).
+    { const __s=S.CURR.shared||{};const __u=__s.unlockDateISO?new Date(__s.unlockDateISO):null;
+      const __lk=__u&&!isNaN(__u)&&new Date()<__u;
+      if(__lk||__s.showLockScreen==='true') closeRequesterEditor(); }
   }catch(e){st.textContent='❌ '+e.message;st.className='panel-status err'}
 };
 

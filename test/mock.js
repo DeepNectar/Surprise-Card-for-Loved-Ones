@@ -1,6 +1,6 @@
 // Mock Supabase REST + serve fake Drive images so the app runs offline in tests.
 const PEOPLE = [
-  { id: 1, slug: 'asha', display_name: 'Asha', birthday: '2000-01-01', enabled: true, password: 'ASHAVIEW' },
+  { id: 1, slug: 'asha', display_name: 'Asha', birthday: '2000-01-01', enabled: true, password: 'ASHAVIEW', requester_name: 'Deep', requester_whatsapp: '9999912345' },
 ];
 let SETTINGS = [
   { key: 'shared__adminPassword', value: 'Deepnectar@@1617@@', person_id: null },
@@ -11,6 +11,8 @@ let SETTINGS = [
   { key: 'shared__enableUpload', value: 'true', person_id: 1 },
   { key: 'shared__storySlideshowEnabled', value: 'true', person_id: 1 },
   { key: 'shared__storySlideDefaultSec', value: '3', person_id: 1 },
+  // 🔒 locked-until-future card (tests the Edit-Key override into edit mode)
+  { key: 'shared__unlockDateISO', value: new Date(Date.now() + 86400000 * 3).toISOString(), person_id: 1 },
   { key: 'texts__en_mainHeadline', value: 'Happy Birthday Asha!', person_id: 1 },
 ];
 const GIFTS = [
@@ -60,6 +62,10 @@ function parseUrl(u) {
 }
 
 window.__MOCK_LOG__ = [];
+// Test helper: unlock the (otherwise locked) mock card by moving its unlock date into the past.
+window.__MOCK_UNLOCK_NOW__ = function () {
+  SETTINGS = SETTINGS.filter(s => !(s.key === 'shared__unlockDateISO' && String(s.person_id) === '1'));
+};
 
 const origFetch = window.fetch.bind(window);
 window.fetch = async function (input, init) {
